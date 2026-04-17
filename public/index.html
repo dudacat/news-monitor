@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>실시간 뉴스 모니터</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f7f7f5; color: #1a1a1a; min-height: 100vh; }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+
+    /* 헤더 */
+    .hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.2rem; }
+    h1 { font-size: 18px; font-weight: 500; }
+    .live { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #888; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #ccc; transition: background .3s; }
+    .dot.on { background: #4caf50; animation: blink 1.5s infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.35} }
+
+    /* 패널 */
+    .panel { background: #fff; border: 0.5px solid #e0e0e0; border-radius: 12px; padding: 14px 16px; margin-bottom: 1rem; }
+    .panel-title { font-size: 11px; font-weight: 500; color: #999; margin-bottom: 10px; letter-spacing: .05em; text-transform: uppercase; }
+
+    /* 키워드 입력 */
+    .kw-input-row { display: flex; gap: 7px; margin-bottom: 10px; }
+    .kw-input-row input { flex: 1; padding: 8px 12px; border: 0.5px solid #ddd; border-radius: 8px; font-size: 14px; background: #fafafa; color: #1a1a1a; outline: none; }
+    .kw-input-row input:focus { border-color: #aaa; }
+    .kw-input-row button { padding: 8px 16px; background: #1a1a1a; color: #fff; border: none; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; }
+    .kw-input-row button:hover { background: #333; }
+
+    /* 키워드 태그 */
+    .kw-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .kw-tag { display: flex; align-items: center; gap: 4px; background: #f5f5f5; border: 0.5px solid #e0e0e0; border-radius: 20px; padding: 4px 10px 4px 12px; font-size: 13px; }
+    .kw-tag .del { cursor: pointer; font-size: 15px; color: #aaa; margin-left: 2px; line-height: 1; }
+    .kw-tag .del:hover { color: #1a1a1a; }
+
+    /* 컨트롤 */
+    .ctrl-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+    .interval-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #666; }
+    .interval-row select { padding: 5px 8px; border: 0.5px solid #ddd; border-radius: 8px; font-size: 13px; background: #fff; color: #1a1a1a; outline: none; }
+    .toggle-btn { padding: 7px 16px; border: 0.5px solid #ddd; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; background: #fff; color: #1a1a1a; }
+    .toggle-btn:hover { background: #f5f5f5; }
+    .toggle-btn.running { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+
+    /* 결과 헤더 */
+    .result-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .result-info { font-size: 13px; color: #888; }
+    .clear-btn { font-size: 12px; color: #bbb; cursor: pointer; background: none; border: none; padding: 0; }
+    .clear-btn:hover { color: #1a1a1a; }
+
+    /* 뉴스 카드 */
+    .news-list { display: flex; flex-direction: column; gap: 8px; }
+    .card { background: #fff; border: 0.5px solid #e8e8e8; border-radius: 12px; padding: 13px 15px; animation: fadein .4s ease; }
+    .card.new-card { border-color: #4caf50; animation: fadein .4s ease, greenflash 3s ease forwards; }
+    @keyframes fadein { from{opacity:0;transform:translateY(-6px)} to{opacity:1;transform:translateY(0)} }
+    @keyframes greenflash { 0%{border-color:#4caf50} 70%{border-color:#4caf50} 100%{border-color:#e8e8e8} }
+
+    .card-kw { display: inline-block; font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 10px; margin-bottom: 6px; background: #eef4ff; color: #3c6dbf; }
+    .card-title { font-size: 14px; font-weight: 500; line-height: 1.45; margin-bottom: 5px; }
+    .card-title a { color: #1a1a1a; text-decoration: none; }
+    .card-title a:hover { text-decoration: underline; }
+    .card-desc { font-size: 12px; color: #666; line-height: 1.55; margin-bottom: 7px; }
+    .card-meta { display: flex; gap: 8px; font-size: 11px; color: #bbb; }
+    .src { font-weight: 500; color: #999; }
+
+    mark { background: #fff0a0; color: inherit; border-radius: 2px; padding: 0 1px; }
+
+    /* 상태 */
+    .empty { text-align: center; padding: 2.5rem; color: #bbb; font-size: 13px; }
+    .spinner-wrap { text-align: center; padding: 1rem; color: #bbb; font-size: 12px; }
+    .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid #eee; border-top-color: #aaa; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; margin-right: 5px; }
+    @keyframes spin { to{transform:rotate(360deg)} }
+
+    .last-updated { font-size: 11px; color: #bbb; margin-top: 6px; text-align: right; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hdr">
+    <h1>📡 실시간 뉴스 모니터</h1>
+    <div class="live">
+      <div class="dot" id="dot"></div>
+      <span id="live-txt">대기 중</span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">모니터링 키워드</div>
+    <div class="kw-input-row">
+      <input id="kw-in" type="text" placeholder="키워드 추가 (예: 삼성전자)" />
+      <button onclick="addKw()">추가</button>
+    </div>
+    <div class="kw-tags" id="kw-tags">
+      <div style="font-size:12px;color:#bbb">키워드를 추가하세요.</div>
+    </div>
+  </div>
+
+  <div class="ctrl-row">
+    <div class="interval-row">
+      갱신 주기
+      <select id="interval-sel">
+        <option value="30">30초</option>
+        <option value="60" selected>1분</option>
+        <option value="180">3분</option>
+        <option value="300">5분</option>
+        <option value="600">10분</option>
+      </select>
+    </div>
+    <button class="toggle-btn" id="toggle-btn" onclick="toggleMonitor()">▶ 모니터링 시작</button>
+  </div>
+
+  <div class="result-hdr">
+    <span class="result-info" id="result-info">뉴스 없음</span>
+    <button class="clear-btn" onclick="clearNews()">전체 지우기</button>
+  </div>
+
+  <div id="news-area">
+    <div class="empty">키워드를 추가하고 모니터링을 시작하세요.</div>
+  </div>
+
+  <div class="last-updated" id="last-updated"></div>
+</div>
+
+<script>
+  const API = '/api';
+  let keywords = [];
+  let allNews = [];
+  let running = false;
+  let timer = null;
+
+  document.getElementById('kw-in').addEventListener('keydown', e => {
+    if (e.key === 'Enter') addKw();
+  });
+
+  // 키워드 추가
+  async function addKw() {
+    const v = document.getElementById('kw-in').value.trim();
+    if (!v) return;
+    document.getElementById('kw-in').value = '';
+
+    const res = await fetch(`${API}/keywords`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ keyword: v })
+    });
+    const data = await res.json();
+    if (!res.ok) { alert(data.error); return; }
+
+    keywords = data.keywords;
+    renderTags();
+    await loadNews();
+  }
+
+  // 키워드 삭제
+  async function removeKw(kw) {
+    const res = await fetch(`${API}/keywords/${encodeURIComponent(kw)}`, { method: 'DELETE' });
+    const data = await res.json();
+    keywords = data.keywords;
+    renderTags();
+    await loadNews();
+    if (keywords.length === 0) stopMonitor();
+  }
+
+  // 뉴스 불러오기
+  async function loadNews() {
+    const res = await fetch(`${API}/news`);
+    const data = await res.json();
+    const prevCount = allNews.length;
+    allNews = data.news;
+    renderNews(allNews.length - prevCount);
+  }
+
+  // 모니터링 시작
+  function startMonitor() {
+    if (!keywords.length) { alert('키워드를 먼저 추가해 주세요.'); return; }
+    running = true;
+    document.getElementById('toggle-btn').textContent = '⏹ 모니터링 중지';
+    document.getElementById('toggle-btn').classList.add('running');
+    document.getElementById('dot').classList.add('on');
+    document.getElementById('live-txt').textContent = '실시간 모니터링 중';
+
+    const sec = parseInt(document.getElementById('interval-sel').value);
+
+    fetch(`${API}/interval`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ minutes: sec / 60 })
+    });
+
+    timer = setInterval(loadNews, sec * 1000);
+    loadNews();
+  }
+
+  // 모니터링 중지
+  function stopMonitor() {
+    running = false;
+    clearInterval(timer);
+    document.getElementById('toggle-btn').textContent = '▶ 모니터링 시작';
+    document.getElementById('toggle-btn').classList.remove('running');
+    document.getElementById('dot').classList.remove('on');
+    document.getElementById('live-txt').textContent = '대기 중';
+  }
+
+  function toggleMonitor() {
+    if (running) stopMonitor(); else startMonitor();
+  }
+
+  // 캐시 초기화
+  async function clearNews() {
+    await fetch(`${API}/news`, { method: 'DELETE' });
+    allNews = [];
+    renderNews(0);
+    document.getElementById('last-updated').textContent = '';
+  }
+
+  // 태그 렌더링
+  function renderTags() {
+    const el = document.getElementById('kw-tags');
+    if (!keywords.length) {
+      el.innerHTML = '<div style="font-size:12px;color:#bbb">키워드를 추가하세요.</div>';
+      return;
+    }
+    el.innerHTML = keywords.map(k => `
+      <span class="kw-tag">
+        ${k}<span class="del" onclick="removeKw('${k}')">×</span>
+      </span>`).join('');
+  }
+
+  // 뉴스 렌더링
+  function renderNews(newCount) {
+    const area = document.getElementById('news-area');
+    document.getElementById('result-info').textContent =
+      `총 ${allNews.length}건${newCount > 0 ? ` · 신규 ${newCount}건` : ''}`;
+    document.getElementById('last-updated').textContent =
+      allNews.length ? `마지막 갱신: ${new Date().toLocaleTimeString()}` : '';
+
+    if (!allNews.length) {
+      area.innerHTML = '<div class="empty">아직 수집된 뉴스가 없습니다.</div>';
+      return;
+    }
+
+    area.innerHTML = '<div class="news-list">' + allNews.map((item, i) => `
+      <div class="card${i < newCount ? ' new-card' : ''}">
+        <span class="card-kw">${item.keyword}</span>
+        <div class="card-title">
+          <a href="${item.link}" target="_blank">${hl(item.title, item.keyword)}</a>
+        </div>
+        ${item.description ? `<div class="card-desc">${hl(item.description, item.keyword)}…</div>` : ''}
+        <div class="card-meta">
+          <span class="src">${item.source}</span>
+          <span>${ago(item.pubDate)}</span>
+        </div>
+      </div>`).join('') + '</div>';
+  }
+
+  // 키워드 하이라이트
+  function hl(text, kw) {
+    if (!kw || !text) return text;
+    return text.replace(
+      new RegExp(`(${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'),
+      '<mark>$1</mark>'
+    );
+  }
+
+  // 시간 표시
+  function ago(d) {
+    if (!d) return '';
+    const diff = Math.floor((Date.now() - new Date(d)) / 60000);
+    if (diff < 1) return '방금';
+    if (diff < 60) return diff + '분 전';
+    if (diff < 1440) return Math.floor(diff / 60) + '시간 전';
+    return Math.floor(diff / 1440) + '일 전';
+  }
+
+  // 페이지 로드 시 서버에서 기존 키워드/뉴스 불러오기
+  (async () => {
+    try {
+      const res = await fetch(`${API}/keywords`);
+      const data = await res.json();
+      keywords = data.keywords;
+      renderTags();
+      if (keywords.length) await loadNews();
+    } catch (e) {
+      console.error('서버 연결 실패. npm start로 서버를 먼저 실행해 주세요.');
+    }
+  })();
+</script>
+</body>
+</html>
